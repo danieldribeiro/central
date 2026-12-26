@@ -139,7 +139,7 @@ V.foco=()=>{const t=T0(),e=el(t),T=today(),on=!!t.run,beg=on||e>0,br=t.phase==='
   const days=[...Array(7)].map((_,i)=>{const k=add(T,i-6);return[k,S.sessions.filter(s=>s.d===k).reduce((a,s)=>a+s.min,0)]}),mx=Math.max(1,...days.map(d=>d[1])),ss=S.sessions.filter(s=>s.d===T).reverse(),wt=days.reduce((a,d)=>a+d[1],0);
   const by={};for(const s of S.sessions)if(s.d>=add(T,-29))by[s.link]=(by[s.link]||0)+s.min;const top=Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,6);
   return head('Foco','',on||beg?'':`<button class="round" data-a="settings" aria-label="Ajustar tempos">${I('M4 8h9M18.5 8H20M4 16h1.5M11 16h9M15.75 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM8.25 13.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z')}</button>`)+`<div class="seg"><button data-a="mode" data-v="pomo" aria-pressed="${t.mode==='pomo'}">Pomodoro</button><button data-a="mode" data-v="free" aria-pressed="${t.mode==='free'}">Cronômetro</button></div>
-  <div class="dial"><svg viewBox="0 0 200 200" fill="none" stroke-width="2.5"><circle cx="100" cy="100" r="92" stroke="var(--hole)"/><circle id="arc" cx="100" cy="100" r="92" stroke="${br?'var(--mut)':'var(--ink)'}" stroke-linecap="round" transform="rotate(-90 100 100)" stroke-dasharray="${R}" stroke-dashoffset="${off(t)}"/></svg><div><b id="clk"${e>=36e5||t.dur>=100?' style="font-size:52px"':''}>${face(t)}</b><span class="mut" style="margin-top:12px">${br?'Pausa':t.mode==='free'?'Tempo livre':`${S.round%4+1} de 4`}</span></div></div>
+  <div class="dial"><svg viewBox="0 0 200 200" fill="none" stroke-width="2.5"><circle cx="100" cy="100" r="92" stroke="var(--hole)"/><circle id="arc" cx="100" cy="100" r="92" stroke="${br?'var(--mut)':'var(--ink)'}" stroke-linecap="round" transform="rotate(-90 100 100)" stroke-dasharray="${R}" stroke-dashoffset="${off(t)}"/></svg><div>${t.mode==='free'?'':'<button data-a="times" aria-label="Editar tempos">'}<b id="clk"${e>=36e5||t.dur>=100?' style="font-size:52px"':''}>${face(t)}</b><span class="mut" style="margin-top:12px;display:block">${br?'Pausa':t.mode==='free'?'Tempo livre':`${S.round%4+1} de 4`}</span>${t.mode==='free'?'':'<span class="edt">Editar tempo</span></button>'}</div></div>
   <div class="row" style="justify-content:center"><button class="btn" style="min-width:160px" data-a="play">${on?'Pausar':beg?'Continuar':br?'Iniciar pausa':'Iniciar'}</button>${beg||br?`<button class="btn2" style="min-height:52px" data-a="stop">${br?'Pular':'Encerrar'}</button>`:''}</div>
   <p class="mut" style="margin:32px 0 8px">Som ambiente</p><div class="sndr" id="snd">${SND.map(x=>`<button data-a="snd" data-v="${x[0]}" aria-pressed="${S.set.sound===x[0]}">${x[1]}</button>`).join('')}</div>
   <label style="margin:22px 0 44px">Contar para<select id="flink"><option value="">Sem vínculo</option><optgroup label="Hábitos">${live().map(h=>`<option value="h:${h.id}"${t.link==='h:'+h.id?' selected':''}>${esc(h.name)}</option>`).join('')}</optgroup><optgroup label="Livros">${S.books.filter(b=>b.status==='reading').map(b=>`<option value="b:${b.id}"${t.link==='b:'+b.id?' selected':''}>${esc(b.title)}</option>`).join('')}</optgroup></select></label>
@@ -149,14 +149,21 @@ V.foco=()=>{const t=T0(),e=el(t),T=today(),on=!!t.run,beg=on||e>0,br=t.phase==='
 const off=t=>t.dur?R*(1-Math.max(0,1-el(t)/(t.dur*6e4))):R*(1-(el(t)/36e5%1));
 let AC,wake;
 const beep=()=>{try{AC||=new(window.AudioContext||window.webkitAudioContext)();AC.resume();[0,.25,.5].forEach((o,i)=>{const s=AC.createOscillator(),g=AC.createGain(),n=AC.currentTime+o;s.frequency.value=[660,830,990][i];g.gain.setValueAtTime(.25,n);g.gain.exponentialRampToValueAtTime(.001,n+.45);s.connect(g).connect(AC.destination);s.start(n);s.stop(n+.5)})}catch(e){}};
-const au=new Audio();au.preload='none';let sample=0;
+// Som contínuo: cada arquivo emenda em si mesmo em quadros inteiros de MP3. Repetido dentro de um
+// só Blob, o tocador vê uma faixa de 1 hora sem cortes, que também segue com a tela bloqueada.
+const au=new Audio();au.preload='auto';let sample=0,now='',link=null;const mp3={};
+const file=s=>s==='sino'?'sons/sino.mp3':'sons/'+s+'-2.mp3';
+const grab1=s=>mp3[s]||=fetch(file(s)).then(x=>{if(!x.ok)throw 0;return x.blob()}).then(b=>mp3[s]=new Blob([b],{type:'audio/mpeg'})).catch(()=>{delete mp3[s]});
+let pre=null;const preload=()=>pre||=(async()=>{for(const s of[S.set.sound,'sino',...SND.map(x=>x[0])])if(s)await grab1(s);pre=null})();
+function load(s,times){now=s;const b=mp3[s],ok=b instanceof Blob;if(link)URL.revokeObjectURL(link);link=ok?URL.createObjectURL(times>1?new Blob(Array(times).fill(b),{type:'audio/mpeg'}):b):null;au.src=link||file(s);au.loop=ok&&times>1;au.dataset.s=s;au.dataset.ok=ok?1:''}
+au.addEventListener('ended',()=>{if(now&&now!=='sino'){const s=now;now='';ambient(s)}});
 function sound(){ // toca só durante o foco
   clearTimeout(sample);const t=S.t,s=S.set.sound,on=t?.run&&t.phase==='focus'&&s;
-  if(!on){if(!au.src.includes('sino'))au.pause();return}
+  if(!on){if(now!=='sino')au.pause();return}
   ambient(s)}
-function ambient(s){const u='sons/'+s+'.mp3';if(!au.src.endsWith(u)){au.src=u;au.loop=true}
-  if(au.paused)au.play().then(()=>{try{navigator.mediaSession.metadata=new MediaMetadata({title:SND.find(x=>x[0]===s)[1],artist:'Central, foco',artwork:[{src:'icon-512.png',sizes:'512x512',type:'image/png'}]})}catch(e){}}).catch(e=>{if(e.name==='NotSupportedError')toast('Não consegui carregar o som. Confira a internet.');else if(e.name==='NotAllowedError')toast('Toque no som para voltar a tocar.')})}
-function chime(){if(S.set.sound){au.loop=false;au.src='sons/sino.mp3';au.play().catch(beep)}else beep()}
+function ambient(s){if(now!==s)load(s,24);
+  if(au.paused)au.play().then(()=>{try{navigator.mediaSession.metadata=new MediaMetadata({title:SND.find(x=>x[0]===s)[1],artist:'Central, foco',artwork:[{src:'icon-512.png',sizes:'512x512',type:'image/png'}]})}catch(e){}}).catch(e=>{if(e.name==='NotSupportedError'){now='';toast('Não consegui carregar o som. Confira a internet.')}else if(e.name==='NotAllowedError')toast('Toque no som para voltar a tocar.')})}
+function chime(){if(S.set.sound){load('sino',1);au.play().catch(beep)}else beep()}
 try{navigator.mediaSession.setActionHandler('pause',()=>{if(S.t?.run)A.play()});navigator.mediaSession.setActionHandler('play',()=>{if(S.t&&!S.t.run)A.play()})}catch(e){}
 async function awake(){try{if(S.t?.run&&document.visibilityState==='visible'){if(!wake||wake.released)wake=await navigator.wakeLock.request('screen')}else{await wake?.release();wake=null}}catch(e){}}
 function logFocus(min,link,d,at=Date.now()){
@@ -231,6 +238,11 @@ function dayForm(id,k){const h=H(id),v=val(h,k),u=esc(unit(h));const b=back;
   <details><summary>Corrigir total do dia</summary><form id="df" class="row" data-id="${id}" data-k="${k}"><input id="dv" type="number" inputmode="decimal" min="0" step="any" value="${v||''}" placeholder="0" aria-label="Total do dia"><button class="btn2">Salvar</button></form></details></div>`,()=>dayForm(id,k));back=b}
 const leave=()=>{const b=back;back=null;if(b)b();else D.close()};
 function sum(id,k,n){if(!(n>0))return;const s=mark(),h=H(id),was=done(h,k);put(h,k,n);save();leave();toast(!was&&done(h,k)?`Meta de ${h.name} cumprida`:`+${nf(n)} ${unit(h)}, total ${nf(val(h,k))}`,s)}
+function timesForm(){const s=S.set,n=(i,l,v,m)=>`<label>${l}<input id="${i}" type="number" inputmode="numeric" min="1" max="${m}" value="${v}" required></label>`;
+  sheet('Tempos do pomodoro',`<form id="tf" class="stackv" style="gap:22px"><div><p class="mut" style="margin-bottom:8px">Foco, em minutos</p><div class="three">${[15,25,30,45,50,60].map(m=>`<button type="button" class="add" data-a="tpick" data-v="${m}" aria-pressed="${s.focus===m}">${m}<span>min</span></button>`).join('')}</div></div><div class="three">${n('tfocus','Foco',s.focus,180)}${n('tshort','Pausa',s.short,60)}${n('tlong','Pausa longa',s.long,90)}</div><p class="mut" style="text-wrap:wrap">A pausa longa vem depois de 4 ciclos.</p><button class="btn">Salvar</button></form>`)}
+const phaseDur=t=>t.phase==='focus'?S.set.focus:S.round%4?S.set.short:S.set.long;
+// muda também o ciclo em andamento, se ainda couber o tempo já feito
+function setTimes(f,s,l){Object.assign(S.set,{focus:f,short:s,long:l});const t=S.t;if(t?.mode!=='pomo')return true;const d=phaseDur(t);if(el(t)>=d*6e4&&t.dur!==d)return false;t.dur=d;return true}
 function bookSheet(id){const b=B(id);if(!b)return D.close();const T=today(),rec=Math.max(0,S.pages.filter(p=>p.b===id&&p.d>add(T,-14)).reduce((a,p)=>a+p.n,0)),pace=rec/14,fm=S.sessions.filter(s=>s.link==='b:'+id).reduce((a,s)=>a+s.min,0),left=b.pages-b.page;
   sheet(b.title,`<form id="bf" data-id="${id}" class="stackv"><div class="row" style="gap:18px">${cov(b,'width:96px')}<div class="grow"><p>${esc(b.author||'Autor não informado')}</p><p class="mut">${esc([b.publisher,b.year,b.pages?b.pages+' páginas':'',fm?hm(fm)+' de foco':''].filter(Boolean).join(' · '))}</p>${b.status==='reading'&&pace&&left>0?`<p class="mut">No ritmo atual, termina em cerca de ${pl(Math.ceil(left/pace),'dia','dias')}</p>`:''}</div></div>
   <div class="seg">${[['want','Quero ler'],['reading','Lendo'],['done','Lido']].map(s=>`<button type="button" data-a="bst" data-v="${s[0]}" aria-pressed="${b.status===s[0]}">${s[1]}</button>`).join('')}</div>
@@ -317,7 +329,7 @@ function start(link){const t=T0();if(t.run||el(t)>0){t.link=link;toast('O timer 
 const beepReady=()=>{try{AC||=new(window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}};
 const again=()=>{save();if(cur)cur();else if(!D.open)render()};
 const A={
- tab(v){tab=v;day=today();render();scrollTo(0,0)},day(v){day=v;render()},shelf(v){shelf=v;render()},close(){D.close()},settings,
+ tab(v){if(v==='foco')preload();tab=v;day=today();render();scrollTo(0,0)},day(v){day=v;render()},shelf(v){shelf=v;render()},close(){D.close()},settings,
  reload(){location.reload()},
  undo(){if(undo){S=clean(JSON.parse(undo));save();$('#toast').className='';undo=null;if(cur)cur();else render()}},
  toggle(v,e){const h=H(v),k=e.dataset.k,was=done(h,k);if(was){setv(h,k,0);S.ent=S.ent.filter(e=>e.h!==h.id||e.d!==k)}else put(h,k,1);if(cur){const y=D.scrollTop;again();D.scrollTop=y}else again()},
@@ -330,6 +342,7 @@ const A={
  delhabit(v){const s=mark();S.habits=S.habits.filter(h=>h.id!==v);delete S.log[v];S.ent=S.ent.filter(e=>e.h!==v);if(S.set.rh===v)S.set.rh='';if(S.t?.link==='h:'+v)S.t.link='';save();D.close();toast('Hábito excluído.',s)},
  focush(v){start('h:'+v)},focusb(v){grabBook(B(v));start('b:'+v)},
  mode(v){const t=T0();if(el(t)>0){toast('Encerre a sessão atual antes de trocar.');return}S.t={mode:v,phase:'focus',dur:v==='free'?0:S.set.focus,acc:0,run:null,link:t.link};again()},
+ times:timesForm,tpick(v){$('#tfocus').value=v;document.querySelectorAll('[data-a=tpick]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v))},
  history(){hn=7;history()},more(){hn+=14;const y=D.scrollTop;history();D.scrollTop=y},delent(v){const s=mark(),y=D.scrollTop;unput(v);save();if(cur)cur();D.scrollTop=y;toast('Lançamento excluído.',s)},
  snd(v){S.set.sound=v;save();const x=$('#snd').scrollLeft;if(S.t?.run&&S.t.phase==='focus')sound();else{clearTimeout(sample);if(v){ambient(v);sample=setTimeout(()=>{if(!S.t?.run)au.pause()},8e3)}else au.pause()}render();$('#snd').scrollLeft=x},
  theme(v){S.set.theme=v;save();theme();const y=D.scrollTop;settings();D.scrollTop=y},
@@ -352,6 +365,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,i=f.i
  if(i==='af')sum(f.dataset.id,f.dataset.k,num($('#av').value));
  if(i==='df'){const h=H(f.dataset.id),k=f.dataset.k;put(h,k,Math.round((num($('#dv').value)-val(h,k))*10)/10,'',Date.now(),true);save();leave()}
  if(i==='ef'){const t=S.t,m=num($('#em').value,0,0,1440),full=t.mode==='pomo';logFocus(m,t.link,today());const bk=m&&t.link[0]==='b'?B(t.link.slice(2)):null;reset();save();if(bk?.status==='reading')pageForm(bk.id);else D.close();if(m)toast(hm(m)+' registrados.')}
+ if(i==='tf'){const now1=setTimes(num($('#tfocus').value,25,1,180),num($('#tshort').value,5,1,60),num($('#tlong').value,15,1,90));save();D.close();if(!now1)toast('Você já passou desse tempo. Vale a partir do próximo ciclo.')}
  if(i==='gf'){const b=B(f.dataset.id),v=$('#gp').value,n=num($('#gt')?.value)|0;readTo(b,v===''?b.page:num(v)|0,n)}
  if(i==='bf'){const b=B(f.dataset.id);grabBook(b);if(b.status==='reading'&&b.pages&&b.page>=b.pages){setStatus(b,'done');shelf='done';save();bookSheet(b.id);toast('Livro terminado. Dê sua nota.');return}save();D.close()}
  if(i==='sf'&&$('#sq').value.trim()){$('#sq').blur();search($('#sq').value.trim())}
@@ -362,7 +376,7 @@ document.addEventListener('change',async e=>{const x=e.target;
  if(x.id==='gk'){GK=x.value.trim();try{GK?localStorage.setItem('central.gbooks',GK):localStorage.removeItem('central.gbooks')}catch(e){}}
  if(x.id==='bc'&&x.files[0]){const b=B($('#bf').dataset.id);try{const c=await shrink(x.files[0]);if(!c)throw 0;grabBook(b);b.cover=c;save();bookSheet(b.id)}catch(e){toast('Não consegui usar essa imagem.')}}
  if(x.id==='imp'&&x.files[0])restore(await x.files[0].text());
- if(x.dataset.set){const k=x.dataset.set;S.set[k]=k==='rh'?x.value:num(x.value,S.set[k],1,k==='goal'?999:180);const t=S.t;if(t&&!t.run&&!t.acc&&t.mode==='pomo')t.dur=t.phase==='focus'?S.set.focus:S.round%4?S.set.short:S.set.long;save()}});
+ if(x.dataset.set){const k=x.dataset.set;S.set[k]=k==='rh'?x.value:num(x.value,S.set[k],1,{goal:999,focus:180,short:60,long:90}[k]);setTimes(S.set.focus,S.set.short,S.set.long);save()}});
 document.addEventListener('input',e=>{const i=e.target.id; // barra acompanha a digitação
  if(i==='gp'||i==='gt'){const b=B($('#gf').dataset.id),p=$('#gp').value===''?b.page:num($('#gp').value)|0,n=b.pages||num($('#gt')?.value)|0;$('#pn').textContent=nf(p);const w=n?Math.min(100,Math.floor(p/n*100)):0;$('#pt2').textContent=n?`de ${nf(n)} páginas (${w}%)`:'páginas lidas';$('#pb').style.width=w+'%'}
  if((i==='bp'||i==='bg')&&$('#bb')){const p=num($('#bp').value)|0,n=num($('#bg').value)|0;$('#bq').textContent=prog(p,n);$('#bb').style.width=(n?Math.min(100,p/n*100):0)+'%'}});
@@ -372,6 +386,10 @@ const wakeUp=()=>{if(document.visibilityState!=='visible')return;tick();awake();
 document.addEventListener('visibilitychange',wakeUp);setInterval(()=>{if(tab==='hoje'&&!D.open&&document.visibilityState==='visible')render()},6e4);
 setInterval(()=>{tick();if(seen!==today())wakeUp()},500);
 render();awake();
+// sem zoom por pinça ou toque duplo
+for(const g of['gesturestart','gesturechange'])document.addEventListener(g,e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
+if(S.set.sound)addEventListener('load',()=>grab1(S.set.sound));
 if('serviceWorker'in navigator&&!host&&/^https?:/.test(location.protocol)){const had=!!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(x=>reg=x).catch(()=>{});
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had)return;const e=$('#toast');clearTimeout(tt);undo=null;(D.open?D:document.body).append(e);e.innerHTML='<span>Nova versão disponível</span><button data-a="reload">Atualizar</button>';e.className='on'})}
