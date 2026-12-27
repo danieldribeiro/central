@@ -1,5 +1,5 @@
 // A cada versão enviada, mude o número de V: o app avisa que há novidade.
-const V=7,C='central-v'+V,M='central-midia';
+const V=8,C='central-v'+V,M='central-midia';
 const F=['./','index.html','app.js','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','sons/sino.mp3'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('central-')&&x!==C&&x!==M).map(x=>caches.delete(x)))).then(()=>caches.open(M)).then(async c=>{for(const q of await c.keys())if(q.url.endsWith('.mp3')&&!q.url.endsWith('-2.mp3'))await c.delete(q)}).then(()=>self.clients.claim())));
