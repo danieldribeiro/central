@@ -1,6 +1,6 @@
 'use strict';
 {
-const KEY='central.v1';
+const KEY='central.v1',host=!!window.claude||/claude/.test(location.hostname);
 const COL=['#c4574a','#c08036','#8b8344','#4f8560','#3b8790','#4676b0','#7369b3','#ad5f88','#77777f'];
 const SND=[['','Sem som'],['floresta','Floresta'],['riacho','Riacho'],['fogueira','Fogueira'],['noite','Noite'],['chuva','Chuva'],['mar','Mar'],['marrom','Ruído marrom']];
 const $=s=>document.querySelector(s);
@@ -40,11 +40,54 @@ function clean(r){ // aceita só o formato esperado, inclusive em backups
   o.round=num(r.round)|0;o.backup=isDay(r.backup)?r.backup:'';o.demo=!!r.demo;return o}
 let S=blank(),broken=false;
 try{const raw=localStorage.getItem(KEY);if(raw){try{S=clean(JSON.parse(raw))}catch(e){localStorage.setItem(KEY+'.corrompido',raw)}}}catch(e){broken=true}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));broken=false}catch(e){if(!broken)toast('Não consegui salvar neste aparelho. Faça um backup agora.');broken=true}}
+function save(){cloudSoon();try{localStorage.setItem(KEY,JSON.stringify(S));broken=false}catch(e){if(!broken)toast('Não consegui salvar neste aparelho. Faça um backup agora.');broken=true}}
 try{navigator.storage?.persist?.()}catch(e){}
 const theme0=document.documentElement.dataset.theme0||'';
 function theme(){const d=document.documentElement,v=S.set.theme;if(v==='auto'){if(theme0)d.dataset.theme=theme0;else delete d.dataset.theme}else d.dataset.theme=v;
   document.querySelectorAll('meta[name=theme-color]').forEach((m,i)=>m.content=v==='dark'||(v==='auto'&&i)?'#000000':'#ffffff')}
+// ---------- backup automático ----------
+// O código nunca sai do aparelho: dele saem a chave que criptografa (AES-GCM) e o id da cópia (HKDF).
+const NU='https://xvzmjabvjodnzbnjismy.supabase.co/rest/v1/rpc/',NK='sb_publishable_fD2hOeX3Jg0yjhfsNuWeeg_OUpQqyWV';
+const NKEY='central.nuvem',A32='0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+let N=null,nErr='',nTimer=0,nBusy=null,draft='';
+try{const x=JSON.parse(localStorage.getItem(NKEY));if(x&&norm(x.code))N={code:norm(x.code),at:Number(x.at)||0,sent:String(x.sent||''),slim:!!x.slim}}catch(e){}
+const nSave=()=>{try{N?localStorage.setItem(NKEY,JSON.stringify(N)):localStorage.removeItem(NKEY)}catch(e){}};
+function norm(s){s=String(s||'').toUpperCase().replace(/O/g,'0').replace(/[IL]/g,'1').replace(/[^0-9A-Z]/g,'');return s.length===20&&[...s].every(c=>A32.includes(c))?s:''}
+const pretty=s=>s.match(/.{4}/g).join('-');
+const newCode=()=>[...crypto.getRandomValues(new Uint8Array(20))].map(b=>A32[b&31]).join('');
+const hex=b=>[...new Uint8Array(b)].map(x=>p2(x.toString(16))).join('');
+const utf=s=>new TextEncoder().encode(s);
+const b64=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)};
+const un64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function keys(code){const k=await crypto.subtle.importKey('raw',utf(code),'HKDF',false,['deriveBits','deriveKey']),h=i=>({name:'HKDF',hash:'SHA-256',salt:utf('central.backup.v1'),info:utf(i)});
+  return{id:hex(await crypto.subtle.deriveBits(h('id'),k,256)),key:await crypto.subtle.deriveKey(h('chave'),k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}}
+const pipe=async(u,T)=>new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(T)).arrayBuffer());
+async function seal(txt,key){let z=0,u=utf(txt);if(window.CompressionStream){u=await pipe(u,new CompressionStream('gzip'));z=1}const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:new Uint8Array([z])},key,u)),o=new Uint8Array(13+c.length);o[0]=z;o.set(iv,1);o.set(c,13);return b64(o)}
+async function unseal(s,key){const o=un64(s),u=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:o.subarray(1,13),additionalData:o.subarray(0,1)},key,o.subarray(13)));return new TextDecoder().decode(o[0]?await pipe(u,new DecompressionStream('gzip')):u)}
+async function rpc(f,body){const c=new AbortController(),t=setTimeout(()=>c.abort(),2e4);try{const x=await fetch(NU+f,{method:'POST',signal:c.signal,headers:{apikey:NK,'Content-Type':'application/json'},body:JSON.stringify(body)});if(!x.ok){const j=await x.json().catch(()=>({}));throw Error(j.message||'http '+x.status)}return await x.json()}finally{clearTimeout(t)}}
+const why2=e=>/sem_vagas/.test(e.message)?'Não há mais vagas neste backup.':navigator.onLine===false?'Sem internet agora.':'O serviço de backup não respondeu.';
+// só envia quando há algo novo; exemplo e app vazio nunca substituem uma cópia boa
+const worth=()=>!S.demo&&(S.habits.length||S.books.length);
+const plain=()=>JSON.stringify({...S,t:null});
+const print1=async s=>hex(await crypto.subtle.digest('SHA-256',utf(s)));
+function cloudSoon(){if(N&&!host){clearTimeout(nTimer);nTimer=setTimeout(cloudNow,4e3)}}
+function cloudNow(){clearTimeout(nTimer);if(!N||host||!worth())return Promise.resolve();if(nBusy)return nBusy.then(cloudNow);return nBusy=push1().finally(()=>nBusy=null)}
+async function push1(){const n=N;try{const txt=plain(),h=await print1(txt);if(h===n.sent&&ymd(new Date(n.at))===today()){nErr='';return}
+    const k=await keys(n.code);let d=await seal(txt,k.key),slim=false;
+    if(d.length>19e5){slim=true;d=await seal(JSON.stringify({...S,t:null,books:S.books.map(b=>b.cover.startsWith('data:')?{...b,cover:''}:b)}),k.key)}
+    await rpc('backup_salvar',{p_id:k.id,p_dados:d});if(N!==n)return;n.at=Date.now();n.sent=h;n.slim=slim;nErr='';nSave()}
+  catch(e){nErr=why2(e)}
+  const p=$('#nst');if(p&&N)p.textContent=cloudTxt()}
+const cloudTxt=()=>nErr?nErr+' O app tenta de novo sozinho.'+(N.at?' Última cópia '+ago(N.at)+'.':''):N.at?`Última cópia ${ago(N.at)}, às ${clk(N.at)}.${N.slim?' As fotos de capa ficaram de fora por serem grandes demais.':''}`:'Preparando a primeira cópia.';
+const cloudBox=()=>host?'<p class="mut">O backup automático funciona só no app instalado.</p>':N?`<div class="last"><b>Backup automático ligado</b><br><span class="mut" id="nst">${esc(cloudTxt())}</span></div><div class="row"><button class="btn2 grow" data-a="ncode">Ver código</button><button class="btn2 grow" data-a="ncopies">Restaurar cópia</button></div>`
+  :'<p class="mut" style="text-wrap:wrap">Envia uma cópia criptografada sempre que você muda algo. Só quem tem o seu código consegue abrir.</p><button class="btn" data-a="non">Ligar backup automático</button><button class="btn2" data-a="nhave">Já tenho um código</button>';
+function codeSheet(first){const c=first?draft:N.code;sheet('Seu código',`<div class="stackv" style="gap:20px"><p class="code" id="nc">${pretty(c)}</p><p style="text-wrap:wrap">Guarde este código fora do celular ou no app Senhas. Ele é a única forma de recuperar o backup: <b>se perder, ninguém consegue abrir</b>.</p><button class="btn2" data-a="ncopy">Copiar código</button>${first?'<button class="btn" data-a="nok">Já guardei, ligar backup</button>':'<button class="btn2 danger" data-a="noff">Desligar e apagar cópias online</button>'}</div>`)}
+function codeForm(){sheet('Recuperar backup','<form id="nf" class="stackv"><label>Código de 20 letras e números<input id="ni" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" required></label><button class="btn">Buscar cópias</button><p class="mut" id="nm" role="status"></p></form>')}
+let rc='';
+async function copies(code){const say=t=>{const m=$('#nm');if(m)m.textContent=t};say('Buscando...');
+  try{const L=await rpc('backup_listar',{p_id:(await keys(code)).id});if(!L.length)return say('Nenhuma cópia encontrada para esse código. Confira se digitou certo.');rc=code;
+    sheet('Escolha uma cópia',`<div class="stackv"><p class="mut" style="text-wrap:wrap">A cópia escolhida substitui o que está no app agora.</p><div class="list">${L.map(x=>`<button class="hab" data-a="nload" data-v="${esc(x.dia)}"><span class="grow">${esc(fmt(String(x.dia),{weekday:'long',day:'numeric',month:'long'}))}</span><span class="mut">${clk(+new Date(x.salvo_em))}</span></button>`).join('')}</div><p class="mut" id="nm" role="status"></p></div>`)}
+  catch(e){say(why2(e)+' Tente de novo.')}}
 let undo=null,tt;
 const mark=()=>JSON.stringify(S);
 function toast(msg,snap){undo=snap||null;const e=$('#toast');($('#dlg').open?$('#dlg'):document.body).append(e);e.innerHTML='<span>'+esc(msg)+'</span>'+(snap?'<button data-a="undo">Desfazer</button>':'');e.className='on';clearTimeout(tt);tt=setTimeout(()=>{e.className='';undo=null},6000)}
@@ -111,12 +154,12 @@ const head=(t,sub,btn)=>`<div class="head"><div class="grow"><h1>${t}</h1>${sub?
 const addBtn=(a,l)=>`<button class="round" data-a="${a}" aria-label="${l}">${I(PLUS)}</button>`;
 V.hoje=()=>{
   const T=today(),hs=live().filter(h=>due(h,day)),n=hs.filter(h=>done(h,day)).length,rd=S.books.filter(b=>b.status==='reading');
-  const fm=S.sessions.filter(s=>s.d===day).reduce((a,s)=>a+s.min,0),old=!S.demo&&S.habits.length&&!broken&&(!S.backup?S.habits.some(h=>h.created<add(T,-14)):S.backup<add(T,-30));
+  const fm=S.sessions.filter(s=>s.d===day).reduce((a,s)=>a+s.min,0),old=!S.demo&&S.habits.length&&!broken&&(N?Date.now()-N.at>3*864e5&&nErr:!S.backup?S.habits.some(h=>h.created<add(T,-14)):S.backup<add(T,-30));
   const nm=day===T?'Hoje':day===add(T,-1)?'Ontem':esc(fmt(day,{weekday:'long'}).replace('-feira','').replace(/^./,c=>c.toUpperCase()));
   return head(nm,esc(fmt(day,{day:'numeric',month:'long'}))+(hs.length?` · ${n} de ${hs.length}`:'')+(fm?` · ${hm(fm)} de foco`:''),`<button class="round" data-a="history" aria-label="Histórico">${I('M4 12a8 8 0 1 0 2.6-5.9M4 4.5v4h4M12 8v4.2l2.8 1.8')}</button><button class="round" data-a="settings" aria-label="Ajustes">${I('M4 8h9M18.5 8H20M4 16h1.5M11 16h9M15.75 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM8.25 13.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z')}</button>`)+
   `<div class="week">${[...Array(7)].map((_,i)=>{const k=add(T,i-6);return`<button data-a="day" data-v="${k}" aria-pressed="${k===day}" aria-label="${esc(fmt(k,{weekday:'long',day:'numeric',month:'long'}))}">${DL[dow(k)]}${ring(k===day?0:score(k),'var(--ink)',dt(k).getDate(),40,2)}</button>`}).join('')}</div>
   <div class="stackv gap">${S.demo?`<div class="row"><span class="grow mut">Dados de exemplo</span><button class="btn2" data-a="wipe">Começar o meu</button></div>`:''}
-  ${old?`<div class="row"><span class="grow mut">Faz tempo que você não salva um backup.</span><button class="btn2" data-a="settings">Abrir</button></div>`:''}
+  ${old?`<div class="row"><span class="grow mut">${N?'O backup automático não está funcionando.':'Faz tempo que você não salva um backup.'}</span><button class="btn2" data-a="settings">Abrir</button></div>`:''}
   ${S.habits.length?`<div class="list" style="margin-top:-12px">${hs.map(h=>today1(h)).join('')||'<p class="mut" style="padding:16px 0">Nenhum hábito previsto para este dia.</p>'}</div>`:welcome()}
   ${rd.length?`<div><h2>Lendo agora</h2>${rd.map(bookRow).join('')}</div>`:''}
   ${S.habits.length?`<div><h2 style="margin-bottom:14px">Últimos seis meses</h2>${heat(26,score,'var(--ink)',HOLE,'Atividade geral nas últimas 26 semanas')}</div>`:''}</div>`};
@@ -261,7 +304,6 @@ function readTo(b,p,total){const s=mark();if(total)b.pages=total;if(b.pages)p=Ma
 function setPage(b,p){const d=p-b.page;if(!d)return;b.page=p;const id=uid();S.pages.push({id,b:b.id,d:today(),n:d,at:Date.now()});const h=H(S.set.rh);if(h&&d>0){if(h.type==='check'){if(!done(h,today()))put(h,today(),1,id)}else if(h.type==='count')put(h,today(),d,id)}}
 function grabBook(b){if(!$('#bt'))return;b.title=$('#bt').value.trim()||b.title;b.author=$('#ba').value.trim();b.pages=num($('#bg').value)|0;b.notes=$('#bn').value;b.isbn=$('#bi').value.replace(/[^\dX]/gi,'').slice(0,13);b.started=$('#bs').value;b.finished=$('#be').value;if($('#bp')&&$('#bp').value!=='')setPage(b,b.pages?Math.min(b.pages,num($('#bp').value)|0):num($('#bp').value)|0)}
 function setStatus(b,s){if(s===b.status)return;const T=today();if(s==='reading'){b.started||=T;b.finished='';if(b.status==='done'){b.page=0}}if(s==='done'){if(b.status==='reading'&&b.pages)setPage(b,b.pages);b.finished||=T;if(b.pages)b.page=b.pages}if(s==='want'){b.finished=''}b.status=s}
-const host=!!window.claude||/claude/.test(location.hostname);
 let found=[],pick=null,GK='';try{GK=localStorage.getItem('central.gbooks')||''}catch(e){}
 const OFF='A busca não funciona nesta prévia, só no app instalado.';
 function bookNew(){found=[];sheet('Adicionar livro',`<div class="stackv" style="gap:18px"><form id="sf" class="row"><input id="sq" type="search" enterkeyhint="search" placeholder="ISBN, título ou autor" aria-label="Buscar livro" autocomplete="off"><button class="btn">Buscar</button></form><button class="btn2" data-a="scan">Escanear código de barras</button><div id="sr"></div><details${host?' open':''}><summary>Cadastrar à mão</summary><form id="mf" class="stackv"><label>Título<input id="mt" required autocomplete="off"></label><div class="two"><label>Autor<input id="ma" autocomplete="off"></label><label>Páginas<input id="mp" type="number" inputmode="numeric" min="0"></label></div><button class="btn">Adicionar</button></form></details></div>`)}
@@ -312,7 +354,8 @@ function settings(){const s=S.set,n=(i,l,v)=>`<label>${l}<input id="${i}" data-s
   sheet('Ajustes',`<div class="stackv" style="gap:18px"><h3>Aparência</h3><div class="seg">${[['auto','Automático'],['light','Claro'],['dark','Escuro']].map(x=>`<button data-a="theme" data-v="${x[0]}" aria-pressed="${s.theme===x[0]}">${x[1]}</button>`).join('')}</div><h3>Pomodoro, em minutos</h3><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">${n('sfocus','Foco',s.focus)}${n('sshort','Pausa',s.short)}${n('slong','Pausa longa',s.long)}</div>
   <h3>Leituras</h3>${n('sgoal','Meta de livros no ano',s.goal)}<label>Hábito marcado quando você lê<select id="srh" data-set="rh"><option value="">Nenhum</option>${live().map(h=>`<option value="${h.id}"${h.id===s.rh?' selected':''}>${esc(h.name)}</option>`).join('')}</select></label>
   <details><summary>Chave do Google Books (opcional)</summary><div class="stackv"><p class="mut" style="text-wrap:wrap">A busca já funciona sem isso. Uma chave gratuita do Google melhora as chances de achar capa e sinopse. Ela fica só neste aparelho e não entra no backup.</p><input id="gk" value="${esc(GK)}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Chave do Google Books"></div></details>
-  <h3>Backup</h3><p class="mut">Seus dados ficam só neste aparelho. Guarde uma cópia no iCloud de vez em quando. ${S.backup?'Último backup: '+esc(fmt(S.backup,{day:'numeric',month:'long'}))+'.':'Nenhum backup feito ainda.'}</p><div class="row">${host?'':'<button class="btn grow" data-a="export">Salvar arquivo</button>'}<button class="btn2 grow" data-a="copy">Copiar dados</button></div>
+  <h3>Backup automático</h3>${cloudBox()}
+  <h3>Backup em arquivo</h3><p class="mut">Guarde uma cópia no iCloud de vez em quando. ${S.backup?'Último backup: '+esc(fmt(S.backup,{day:'numeric',month:'long'}))+'.':'Nenhum backup feito ainda.'}</p><div class="row">${host?'':'<button class="btn grow" data-a="export">Salvar arquivo</button>'}<button class="btn2 grow" data-a="copy">Copiar dados</button></div>
   <label>Restaurar de um arquivo<input id="imp" type="file" accept=".json,application/json,text/plain"></label><form id="pf" class="stackv"><label>Ou cole os dados copiados<textarea id="pt"></textarea></label><button class="btn2">Restaurar texto colado</button></form>
   <button class="btn2 danger" data-a="wipe">Apagar tudo</button></div>`,settings)}
 function restore(txt){try{const snap=mark(),n=clean(JSON.parse(txt));n.t=null;S=n;save();sound();D.close();render();toast('Backup restaurado.',snap)}catch(e){const p=$('#pt');if(p){p.value='';p.placeholder='Esse conteúdo não é um backup do Central.'}toast('Esse conteúdo não é um backup do Central.')}}
@@ -354,6 +397,12 @@ const A={
  async fillbook(){const b=B($('#bf').dataset.id),i=isbn13($('#bi').value);if(host){toast(OFF);return}if(!i){toast('Digite um ISBN válido.');return}grabBook(b);b.isbn=i;save();toast('Buscando...');try{const n=await lookup(i);if(!n){toast('Não encontrei esse ISBN.');return}for(const k of['author','pages','publisher','year','synopsis','cover'])if(!b[k])b[k]=n[k];save();if($('#bf')?.dataset.id===b.id)bookSheet(b.id);toast('Dados atualizados.')}catch(e){toast('Sem resposta. Tente de novo.')}},
  bst(v){const b=B($('#bf').dataset.id);grabBook(b);setStatus(b,v);shelf=v;save();bookSheet(b.id)},rate(v){const b=B($('#bf').dataset.id);grabBook(b);b.rating=b.rating===+v?0:+v;save();bookSheet(b.id)},
  delbook(v){const s=mark();S.books=S.books.filter(b=>b.id!==v);S.pages=S.pages.filter(p=>p.b!==v);if(S.t?.link==='b:'+v)S.t.link='';save();D.close();toast('Livro excluído.',s)},
+ non(){draft=newCode();codeSheet(true)},nhave:codeForm,ncode(){codeSheet(false)},
+ async ncopy(){try{await navigator.clipboard.writeText(pretty(N?N.code:draft));toast('Código copiado.')}catch(e){toast('Copie o código manualmente.')}},
+ async nok(v,e){e.disabled=true;e.textContent='Ligando...';N={code:draft,at:0,sent:'',slim:false};nSave();if(worth())await cloudNow();settings();toast(nErr&&worth()?nErr+' O app tenta de novo sozinho.':N.at?'Backup automático ligado.':'Ligado. A primeira cópia sai quando você registrar algo.')},
+ async ncopies(v,e){e.disabled=true;const c=N.code;sheet('Restaurar cópia','<p class="mut" id="nm" role="status"></p>');copies(c)},
+ async nload(v){const m=$('#nm');m.textContent='Abrindo...';try{const k=await keys(rc),d=await rpc('backup_ler',{p_id:k.id,p_dia:v});if(!d)throw Error('vazio');const x=clean(JSON.parse(await unseal(d,k.key))),s=mark();x.t=null;S=x;if(!N||N.code!==rc)N={code:rc,at:0,sent:'',slim:false};nSave();save();sound();D.close();render();toast('Cópia restaurada.',s)}catch(e){if(m.isConnected)m.textContent=e.name==='OperationError'?'Essa cópia não abriu com o seu código.':why2(e)+' Tente de novo.'}},
+ async noff(v,e){if(e.dataset.sure!=='1'){e.dataset.sure='1';e.textContent='Toque de novo para confirmar';return}e.disabled=true;try{await rpc('backup_apagar',{p_id:(await keys(N.code)).id});clearTimeout(nTimer);N=null;nErr='';nSave();settings();toast('Backup desligado e cópias online apagadas.')}catch(x){e.disabled=false;toast(why2(x)+' O backup continua ligado.')}},
  export:exportFile,async copy(){try{await navigator.clipboard.writeText(mark());S.backup=today();save();toast('Dados copiados. Cole numa nota para guardar.');settings()}catch(e){const p=$('#pt');p.value=mark();p.select();toast('Selecione e copie o texto abaixo.')}},
  demo,wipe(){const s=mark(),d=S.demo;S={...blank(),set:{...blank().set,theme:S.set.theme}};save();awake();sound();D.close();render();scrollTo(0,0);toast(d?'Exemplo removido.':'Tudo apagado.',s)}
 };
@@ -370,6 +419,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,i=f.i
  if(i==='bf'){const b=B(f.dataset.id);grabBook(b);if(b.status==='reading'&&b.pages&&b.page>=b.pages){setStatus(b,'done');shelf='done';save();bookSheet(b.id);toast('Livro terminado. Dê sua nota.');return}save();D.close()}
  if(i==='sf'&&$('#sq').value.trim()){$('#sq').blur();search($('#sq').value.trim())}
  if(i==='mf'&&$('#mt').value.trim())addBook({title:$('#mt').value.trim(),author:$('#ma').value.trim(),pages:num($('#mp').value)|0});
+ if(i==='nf'){const c=norm($('#ni').value);if(c)copies(c);else $('#nm').textContent='O código tem 20 letras e números. Confira o que digitou.'}
  if(i==='pf'&&$('#pt').value.trim())restore($('#pt').value)});
 document.addEventListener('change',async e=>{const x=e.target;
  if(x.id==='flink'){T0().link=x.value;save()}
@@ -386,6 +436,8 @@ const wakeUp=()=>{if(document.visibilityState!=='visible')return;tick();awake();
 document.addEventListener('visibilitychange',wakeUp);setInterval(()=>{if(tab==='hoje'&&!D.open&&document.visibilityState==='visible')render()},6e4);
 setInterval(()=>{tick();if(seen!==today())wakeUp()},500);
 render();awake();
+addEventListener('online',()=>cloudNow());
+document.addEventListener('visibilitychange',()=>cloudNow());setTimeout(cloudNow,1500);
 // sem zoom por pinça ou toque duplo
 for(const g of['gesturestart','gesturechange'])document.addEventListener(g,e=>e.preventDefault(),{passive:false});
 document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
