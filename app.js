@@ -20,7 +20,7 @@ const hm=m=>{m=Math.round(m);return m<60?m+' min':Math.floor(m/60)+'h'+(m%60?p2(
 const pl=(n,a,b)=>nf(n)+' '+(n===1?a:b);
 
 // ---------- dados ----------
-const blank=()=>({v:1,habits:[],log:{},sessions:[],books:[],pages:[],ent:[],set:{focus:25,short:5,long:15,goal:12,rh:'',theme:'auto',sound:''},t:null,round:0,backup:'',demo:false,tr:null,trd:[],tw:0,xb:0,ach:{},lv:0,av:0,g0:false,me:{name:'',user:'',photo:''}});
+const blank=()=>({v:1,habits:[],log:{},sessions:[],books:[],pages:[],ent:[],set:{focus:25,short:5,long:15,goal:12,rh:'',theme:'auto',sound:''},t:null,round:0,backup:'',demo:false,tr:null,trd:[],tw:0,xb:0,ach:{},lv:0,av:0,g0:false,ob:false,me:{name:'',user:'',photo:''}});
 const isDay=s=>/^\d{4}-\d\d-\d\d$/.test(s);
 const num=(v,d=0,a=0,b=1e6)=>{v=Number(v);return Number.isFinite(v)?Math.min(b,Math.max(a,v)):d};
 const sid=v=>String(v||'').replace(/[^\w-]/g,'').slice(0,40);
@@ -38,13 +38,13 @@ function clean(r){ // aceita só o formato esperado, inclusive em backups
   const old=Date.now()-400*864e5;o.ent=arr(r.ent).filter(e=>isDay(e.d)&&o.log[sid(e.h)]&&num(e.at,0,0,1e14)>old).map(e=>({id:sid(e.id)||uid(),h:sid(e.h),d:e.d,n:num(e.n,0,-1e6,1e6),at:num(e.at,0,0,1e14),g:sid(e.g),adj:!!e.adj}));
   const s=r.set||{};o.set={focus:num(s.focus,25,1,180),short:num(s.short,5,1,60),long:num(s.long,15,1,90),goal:num(s.goal,12,1,999)|0,rh:sid(s.rh),theme:['light','dark'].includes(s.theme)?s.theme:'auto',sound:SND.some(x=>x[0]===s.sound)?s.sound:''};
   if(r.t&&typeof r.t==='object')o.t={mode:r.t.mode==='free'?'free':'pomo',phase:r.t.phase==='break'?'break':'focus',dur:num(r.t.dur,0,0,180),acc:num(r.t.acc,0,0,1e12),run:r.t.run?num(r.t.run,0,0,1e14):null,link:/^[hb]:[\w-]+$/.test(r.t.link)?r.t.link:''};
-  o.trd=arr(r.trd).filter(x=>TR[x.id]&&isDay(x.end)).map(x=>({id:x.id,end:x.end,st:isDay(x.st)?x.st:'',hid:sid(x.hid)}));o.tw=num(r.tw)|0;o.xb=num(r.xb)|0;o.lv=num(r.lv,0,0,LV.length-1)|0;o.av=num(r.av)|0;o.g0=!!r.g0;
+  o.trd=arr(r.trd).filter(x=>TR[x.id]&&isDay(x.end)).map(x=>({id:x.id,end:x.end,st:isDay(x.st)?x.st:'',hid:sid(x.hid)}));o.tw=num(r.tw)|0;o.xb=num(r.xb)|0;o.lv=num(r.lv,0,0,LV.length-1)|0;o.av=num(r.av)|0;o.ob=!!r.ob||o.habits.length>0||o.books.length>0;o.g0=!!r.g0;
   if(r.ach&&typeof r.ach==='object')for(const[id]of ACH)if(num(r.ach[id],0,0,1e14)>0)o.ach[id]=num(r.ach[id],0,0,1e14);
   const me=r.me||{};o.me={name:String(me.name||'').slice(0,40),user:nick(me.user),photo:String(me.photo||'').startsWith('data:')?cvr(me.photo):''};
   const q=r.tr;if(q&&TR[q.id]&&isDay(q.ws)&&o.habits.some(h=>h.id===q.hid))o.tr={id:q.id,hid:sid(q.hid),ws:q.ws,st:isDay(q.st)?q.st:q.ws,wk:num(q.wk,0,0,TR[q.id].w.length-1)|0,rep:num(q.rep)|0,goal:num(q.goal,2000,1000,4000)};
   o.round=num(r.round)|0;o.backup=isDay(r.backup)?r.backup:'';o.demo=!!r.demo;return o}
 let S=blank(),broken=false,ckT=0;
-function save(){cloudSoon();clearTimeout(ckT);ckT=setTimeout(check,60);try{localStorage.setItem(KEY,JSON.stringify(S));broken=false}catch(e){if(!broken)toast('Não consegui salvar neste aparelho. Faça um backup agora.');broken=true}}
+function save(){if(!S.ob&&S.books.length)S.ob=true;cloudSoon();clearTimeout(ckT);ckT=setTimeout(check,60);try{localStorage.setItem(KEY,JSON.stringify(S));broken=false}catch(e){if(!broken)toast('Não consegui salvar neste aparelho. Faça um backup agora.');broken=true}}
 try{navigator.storage?.persist?.()}catch(e){}
 const theme0=document.documentElement.dataset.theme0||'';
 function theme(){const d=document.documentElement,v=S.set.theme;if(v==='auto'){if(theme0)d.dataset.theme=theme0;else delete d.dataset.theme}else d.dataset.theme=v;
@@ -153,7 +153,7 @@ const em=h=>h.icon?`<span class="em">${esc(h.icon)}</span>`:'';
 let tab='hoje',day=today(),shelf='reading',calM=today().slice(0,7);
 const T4=[['hoje','Hoje','M5 12.5l4.5 4.5L19 7.5'],['habitos','Hábitos','M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'],['foco','Foco','M12 21a8 8 0 100-16 8 8 0 000 16zM12 9v4l2.5 2M9.5 2h5'],['livros','Leituras','M12 6c-2-1.6-5-2-8-2v14c3 0 6 .4 8 2 2-1.6 5-2 8-2V4c-3 0-6 .4-8 2zM12 6v14']];
 const V={};
-function render(){theme();
+function render(){theme();const ob=onbOn();document.body.classList.toggle('ob',ob);if(ob){$('#view').innerHTML=OB[ON.s]();return}
   $('#tabs').innerHTML=T4.map(t=>`<button data-a="tab" data-v="${t[0]}"${tab===t[0]?' aria-current="page"':''}>${I(t[2])}${t[1]}</button>`).join('');
   $('#view').innerHTML=V[tab]();const q=$('#snd'),s=q?.querySelector('[aria-pressed=true]');if(s)q.scrollLeft=s.offsetLeft-(q.offsetWidth-s.offsetWidth)/2}
 const head=(t,sub,btn)=>`<div class="head"><h1 class="grow">${t}</h1>${btn}${sub?`<p class="mut">${sub}</p>`:''}</div>`;
@@ -166,7 +166,7 @@ V.hoje=()=>{
   `<div class="week">${[...Array(7)].map((_,i)=>{const k=add(T,i-6);return`<button data-a="day" data-v="${k}" aria-pressed="${k===day}" aria-label="${esc(fmt(k,{weekday:'long',day:'numeric',month:'long'}))}">${DL[dow(k)]}${ring(k===day?0:score(k),'var(--ink)',dt(k).getDate(),40,2)}</button>`}).join('')}</div>
   <div class="stackv gap">${day===T?trRow():''}${S.demo?`<div class="row"><span class="grow mut">Dados de exemplo</span><button class="btn2" data-a="wipe">Começar o meu</button></div>`:''}
   ${old?`<div class="row"><span class="grow mut">${N?'O backup automático não está funcionando.':'Faz tempo que você não salva um backup.'}</span><button class="btn2" data-a="settings">Abrir</button></div>`:''}
-  ${S.habits.length?`<div class="list" style="margin-top:-12px">${hs.map(h=>today1(h)).join('')||'<p class="mut" style="padding:16px 0">Nenhum hábito previsto para este dia.</p>'}</div>`:welcome()}
+  ${tip()}${S.habits.length?`<div class="list" style="margin-top:-12px">${hs.map(h=>today1(h)).join('')||'<p class="mut" style="padding:16px 0">Nenhum hábito previsto para este dia.</p>'}</div>`:welcome()}
   ${rd.length?`<div><h2>Lendo agora</h2>${rd.map(bookRow).join('')}</div>`:''}
   ${S.habits.length?`<div><h2 style="margin-bottom:14px">Últimos seis meses</h2>${heat(26,score,'var(--ink)',HOLE,'Atividade geral nas últimas 26 semanas')}</div>`:''}</div>`};
 const welcome=()=>`<div class="stackv" style="gap:18px"><h2>O que você quer acompanhar?</h2><div class="chips">${PRE.map((p,i)=>`<button data-a="preset" data-v="${i}">${esc(p.name)}</button>`).join('')}</div><button class="btn" data-a="newhabit">Criar hábito</button><button class="txt mut" data-a="demo">Ver com dados de exemplo</button></div>`;
@@ -428,7 +428,7 @@ function check(){ // roda depois de cada mudança e na virada do dia
   const L=level().i;if(L>S.lv){if(!quiet)news.push([`Nível ${L+1}: ${LV[L][0]}`,'levels',''])}S.lv=Math.max(L,S.lv);
   if(quiet&&worth()){S.g0=true;S.av=2;if(n)news.push([neu?`Você já tem ${pl(n,'conquista','conquistas')}`:pl(n,'conquista nova','conquistas novas')+' para você','profile',''])}
   if(mark()!==b4){save();if(!D.open)render()}}
-function tell(){const e=$('#toast');if(!news.length||D.open||e.className||document.visibilityState!=='visible')return;const[m,a,v]=news.shift();toast(m);if(a==='badge')e.insertAdjacentHTML('afterbegin',medal(v));e.insertAdjacentHTML('beforeend',`<button data-a="${a}" data-v="${v}">Ver</button>`)}
+function tell(){const e=$('#toast');if(!news.length||D.open||onbOn()||e.className||document.visibilityState!=='visible')return;const[m,a,v]=news.shift();toast(m);if(a==='badge')e.insertAdjacentHTML('afterbegin',medal(v));e.insertAdjacentHTML('beforeend',`<button data-a="${a}" data-v="${v}">Ver</button>`)}
 
 const lerDias=(h,ws)=>[...Array(7)].map((_,i)=>val(h,add(ws,i)));
 const TR={
@@ -584,6 +584,31 @@ function trail(id){const t=TR[id],on=S.tr?.id===id,s=on&&trScore(S.tr),fin=S.trd
 function trStart(id,hid,goal){const s=mark(),t=TR[id];let h=H(hid);if(!h){h=fresh({...t.new,target:trWeek(id,0,goal).t});S.habits.push(h)}else if(h.type!=='check')setGoal(h,trWeek(id,0,goal).t,today());
   if(id==='ler'&&!H(S.set.rh))S.set.rh=h.id;S.tr={id,hid:h.id,wk:0,ws:today(),st:today(),rep:0,goal};save();tab='hoje';day=today();D.close();scrollTo(0,0);toast('Trilha iniciada.',s)}
 
+// ---------- boas-vindas ----------
+const UA=navigator.userAgent,isIOS=/iPhone|iPad|iPod/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1),inApp=/Instagram|FBAN|FBAV|Line\/|TikTok|musical_ly/i.test(UA),isApp=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+let ON={s:'intro',h:new Set(),t:''},instEv=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;if(onbOn()&&ON.s==='instalar')render()});
+const onbOn=()=>!S.ob&&!S.demo;
+const canInst=()=>!isApp&&!host&&(isIOS||/Android/.test(UA)||!!instEv);
+const PTR={ler:0,agua:2,foco:3,sono:5}; // trilha -> hábito sugerido que ela aproveita
+const DOTS=()=>{const L=['habitos','trilha','pronto'],i=L.indexOf(ON.s);return i<0?'':`<div class="dots" role="img" aria-label="Passo ${i+1} de 3">${L.map((_,j)=>`<i class="${j<=i?'on':''}"></i>`).join('')}</div>`};
+const page=(body,foot,back)=>`<div class="onb"><div class="top">${back?`<button class="round" data-a="onb" data-v="${back}" aria-label="Voltar">${I(CHEV)}</button>`:'<span style="width:44px"></span>'}${DOTS()}<span style="width:44px"></span></div><div class="mid">${body}</div><div class="foot">${foot}</div></div>`;
+const OB={
+ intro:()=>`<div class="onb"><div class="art">${scene('passos','60 640 960 760')}<div class="fan">${medal('livros10')}${medal('s30')}${medal('foco1')}</div></div><div class="mid" style="text-align:center"><h1>Sua rotina num lugar só</h1><p>Hábitos, foco e leituras juntos, com trilhas para começar e medalhas para continuar.</p><p class="mut">Grátis e sem cadastro. Seus dados ficam no seu aparelho.</p></div><div class="foot"><button class="btn" data-a="onb" data-v="${canInst()?'instalar':'habitos'}">Começar</button><div class="row" style="justify-content:center;gap:22px"><button class="txt mut" data-a="demo">Ver um exemplo</button>${host?'':'<button class="txt mut" data-a="nhave">Já tenho um backup</button>'}</div></div></div>`,
+ instalar(){const st=(n,h,x='')=>`<div class="stp"><span class="rg num" style="--s:34px">${n}</span><span class="grow">${h}${x?`<span class="mut" style="display:block;margin-top:2px">${x}</span>`:''}</span></div>`;
+  const b=inApp?['Abra no Safari primeiro',`Você está no navegador de outro app, que não instala o Central.${isIOS?'':' No Android, use o Chrome.'}`,st(1,'Copie o link aqui embaixo')+st(2,isIOS?'Abra o <b>Safari</b> e cole na barra de endereço':'Abra o <b>Chrome</b> e cole na barra de endereço')+st(3,'Continue por lá'),'<button class="btn" data-a="cplink">Copiar link</button>']
+   :instEv?['Instale o app','Ele abre em tela cheia, funciona sem internet e guarda seus dados com mais segurança.',st(1,'Toque em <b>Instalar</b>')+st(2,'Abra o Central pelo ícone novo'),'<button class="btn" data-a="inst">Instalar</button>']
+   :isIOS?['Instale antes de começar','O que você registra nesta aba não vai junto para o app instalado. Leva menos de um minuto.',st(1,`Toque em <b>Compartilhar</b> <span class="shr">${I(SHARE)}</span>`,'Se não aparecer, toque antes nos três pontos')+st(2,'Escolha <b>Adicionar à Tela de Início</b>','Pode ser preciso rolar a lista')+st(3,'Abra o Central pelo <b>ícone novo</b>'),'']
+   :['Instale o app','Ele abre em tela cheia e funciona sem internet.',st(1,'Abra o <b>menu</b> do navegador, nos três pontos')+st(2,'Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>')+st(3,'Abra o Central pelo <b>ícone novo</b>'),''];
+  return page(`<h1>${b[0]}</h1><p class="mut" style="font-size:16px">${b[1]}</p><div class="stps">${b[2]}</div>`,`${b[3]}<button class="txt mut" data-a="onb" data-v="habitos">Continuar no navegador mesmo</button>`,'intro')},
+ habitos:()=>page(`<h1>O que você quer acompanhar?</h1><p class="mut" style="font-size:16px">Dois ou três já bastam para começar. Metas e nomes você muda depois.</p><div class="opts">${PRE.map((p,i)=>`<button class="opt" data-a="onh" data-v="${i}" aria-pressed="${ON.h.has(i)}"><i style="background:${COL[p.color]}"></i><span class="grow"><b>${esc(p.name)}</b><span class="mut">${esc(goalTxt(fresh({...p})))}</span></span><span class="rg tick ${ON.h.has(i)?'on':''}" style="--s:26px">${ON.h.has(i)?I(CHECK):''}</span></button>`).join('')}</div>`,`<button class="btn" data-a="onb" data-v="trilha">${ON.h.size?`Continuar com ${ON.h.size}`:'Pular, eu crio depois'}</button>`,'intro'),
+ trilha:()=>page(`<h1>Quer seguir uma trilha?</h1><p class="mut" style="font-size:16px">A meta começa leve e sobe a cada semana. É opcional, e dá para sair quando quiser.</p><div class="opts">${Object.entries(TR).map(([k,t])=>`<button class="opt" data-a="ont" data-v="${k}" aria-pressed="${ON.t===k}">${thumb(k)}<span class="grow"><b>${t.name}</b><span class="mut">${t.sub}</span></span><span class="rg tick ${ON.t===k?'on':''}" style="--s:26px">${ON.t===k?I(CHECK):''}</span></button>${ON.t===k&&(t.pre||t.note)?`<p class="mut" style="text-wrap:wrap;padding:0 4px 6px">${[t.pre,t.note].filter(Boolean).join(' ')}</p>`:''}`).join('')}</div>`,`<button class="btn" data-a="onfim">${ON.t?'Começar esta trilha':'Agora não'}</button>`,'habitos'),
+ pronto:()=>page(`<div class="bigm pop" style="margin:0 auto 6px">${medal('primeiro')}</div><h1 style="text-align:center">Tudo pronto</h1><p style="text-align:center">Toque no círculo de um hábito para registrar. Seu primeiro registro já vale esta medalha.</p>${host?'':'<div class="last" style="text-align:left"><b>Proteja o que você registrar</b><br><span class="mut">O backup automático guarda uma cópia criptografada, que só abre com o seu código. Sem ele, perder o celular é perder tudo.</span></div>'}`,host?'<button class="btn" data-a="onok">Ir para o app</button>':'<button class="btn" data-a="onbk">Ligar backup automático</button><button class="txt mut" data-a="onok">Depois, em Ajustes</button>')};
+function onbMake(){ // cria os hábitos escolhidos e a trilha
+  const mk={};for(const i of[...ON.h].sort()){const h=fresh({...PRE[i]});h.parts=[...(h.parts||[])];S.habits.push(h);mk[i]=h.id}
+  if(mk[0])S.set.rh=mk[0];if(ON.t)trStart(ON.t,mk[PTR[ON.t]]||'',2000);$('#toast').className='';undo=null;ON.s='pronto';save();render();scrollTo(0,0)}
+const tip=()=>S.habits.length&&!S.ent.length&&!S.sessions.length&&!S.pages.length&&!S.habits.some(h=>Object.keys(S.log[h.id]||{}).length)?'<p class="tip">Toque no círculo à direita para fazer seu primeiro registro.</p>':'';
+
 // ---------- imagens para compartilhar ----------
 const CW=1080,CH=1920;let SH=null;
 const FNT=(s,w=400)=>`${w} ${s}px -apple-system,system-ui,"SF Pro Display",Inter,sans-serif`;
@@ -668,12 +693,16 @@ const A={
  delbook(v){const s=mark();S.books=S.books.filter(b=>b.id!==v);S.pages=S.pages.filter(p=>p.b!==v);if(S.t?.link==='b:'+v)S.t.link='';save();D.close();toast('Livro excluído.',s)},
  non(){draft=newCode();codeSheet(true)},nhave:codeForm,ncode(){codeSheet(false)},
  async ncopy(){try{await navigator.clipboard.writeText(pretty(N?N.code:draft));toast('Código copiado.')}catch(e){toast('Copie o código manualmente.')}},
- async nok(v,e){e.disabled=true;e.textContent='Ligando...';N={code:draft,at:0,sent:'',slim:false};nSave();if(worth())await cloudNow();settings();toast(nErr&&worth()?nErr+' O app tenta de novo sozinho.':N.at?'Backup automático ligado.':'Ligado. A primeira cópia sai quando você registrar algo.')},
+ onb(v){ON.s=v;render();scrollTo(0,0)},onh(v){v=+v;ON.h.has(v)?ON.h.delete(v):ON.h.add(v);const y=scrollY;render();scrollTo(0,y)},ont(v){ON.t=ON.t===v?'':v;const y=scrollY;render();scrollTo(0,y)},onfim:onbMake,
+ onok(){S.ob=true;save();render();scrollTo(0,0)},onbk(){S.ob=true;save();ON.bk=true;draft=newCode();codeSheet(true)},
+ async inst(){const e=instEv;if(!e)return;instEv=null;e.prompt();const c=await e.userChoice.catch(()=>({}));if(c.outcome==='accepted'){ON.s='instalar';$('#view').innerHTML=page('<h1>Instalado</h1><p class="mut" style="font-size:16px">Abra o Central pelo ícone novo na sua tela inicial e continue por lá.</p>','<button class="txt mut" data-a="onb" data-v="habitos">Continuar no navegador mesmo</button>','')}else render()},
+ async cplink(){const u=location.origin+location.pathname;try{await navigator.clipboard.writeText(u);toast('Link copiado.')}catch(e){toast(u)}},
+ async nok(v,e){e.disabled=true;e.textContent='Ligando...';N={code:draft,at:0,sent:'',slim:false};nSave();if(worth())await cloudNow();if(ON.bk){ON.bk=false;D.close()}else settings();toast(nErr&&worth()?nErr+' O app tenta de novo sozinho.':N.at?'Backup automático ligado.':'Ligado. A primeira cópia sai quando você registrar algo.')},
  async ncopies(v,e){e.disabled=true;const c=N.code;sheet('Restaurar cópia','<p class="mut" id="nm" role="status"></p>');copies(c)},
  async nload(v){const m=$('#nm');m.textContent='Abrindo...';try{const k=await keys(rc),d=await rpc('backup_ler',{p_id:k.id,p_dia:v});if(!d)throw Error('vazio');const x=clean(JSON.parse(await unseal(d,k.key))),s=mark();x.t=null;S=x;if(!N||N.code!==rc)N={code:rc,at:0,sent:'',slim:false};nSave();save();sound();D.close();render();toast('Cópia restaurada.',s)}catch(e){if(m.isConnected)m.textContent=e.name==='OperationError'?'Essa cópia não abriu com o seu código.':why2(e)+' Tente de novo.'}},
  async noff(v,e){if(e.dataset.sure!=='1'){e.dataset.sure='1';e.textContent='Toque de novo para confirmar';return}e.disabled=true;try{await rpc('backup_apagar',{p_id:(await keys(N.code)).id});clearTimeout(nTimer);N=null;nErr='';nSave();settings();toast('Backup desligado e cópias online apagadas.')}catch(x){e.disabled=false;toast(why2(x)+' O backup continua ligado.')}},
  export:exportFile,async copy(){try{await navigator.clipboard.writeText(mark());S.backup=today();save();toast('Dados copiados. Cole numa nota para guardar.');settings()}catch(e){const p=$('#pt');p.value=mark();p.select();toast('Selecione e copie o texto abaixo.')}},
- demo,wipe(){const s=mark(),d=S.demo;S={...blank(),set:{...blank().set,theme:S.set.theme}};save();awake();sound();D.close();render();scrollTo(0,0);toast(d?'Exemplo removido.':'Tudo apagado.',s)}
+ demo,wipe(){const s=mark(),d=S.demo;S={...blank(),ob:!d,set:{...blank().set,theme:S.set.theme}};if(d)ON={s:canInst()?'instalar':'habitos',h:new Set(),t:''};save();awake();sound();D.close();render();scrollTo(0,0);toast(d?'Exemplo removido.':'Tudo apagado.',s)}
 };
 const reset=()=>{const t=S.t;S.t={mode:t.mode,phase:'focus',dur:t.mode==='free'?0:S.set.focus,acc:0,run:null,link:t.link}};
 const keep=()=>{const y=D.scrollTop;habitForm(F);D.scrollTop=y};
