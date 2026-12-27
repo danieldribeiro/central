@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Central</title>
-<meta name="claude:search" content="Aplicativo pessoal em português para acompanhar hábitos, foco e leituras. Marca hábitos do dia, mostra grades de atividade no estilo GitHub, tem pomodoro e cronômetro com sons ambientes, e uma estante de livros com progresso. Visual minimalista em preto e branco, com uma cor suave por hábito. Habit tracker, pomodoro, reading log.">
+<meta name="claude:search" content="Aplicativo pessoal em português para acompanhar hábitos, foco e leituras. Marca hábitos do dia, mostra grades de atividade no estilo GitHub, tem pomodoro e cronômetro com sons ambientes, e uma estante de livros com progresso. Traz trilhas, conquistas, níveis e imagens para compartilhar. Visual minimalista em preto e branco, com uma cor suave por hábito. Habit tracker, pomodoro, reading log.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -37,7 +37,7 @@ label{display:block;font-size:14px;color:var(--mut)}label>input,label>select,lab
 svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 main{max-width:640px;margin:auto;padding:calc(22px + var(--top)) 22px 0}
-.head{display:flex;align-items:flex-start;gap:10px;margin-bottom:26px}
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;margin-bottom:24px}.head p{width:100%;margin-top:4px;font-size:15px}
 .heat{display:block;width:100%;height:auto}
 .week{display:grid;grid-template-columns:repeat(7,1fr);margin:0 -6px 22px}
 .week button{display:grid;justify-items:center;gap:6px;font-size:13px;color:var(--mut)}
@@ -79,6 +79,13 @@ summary{min-height:44px;padding:11px 0;cursor:pointer;font-weight:550;list-style
 .last{background:var(--soft);border-radius:14px;padding:12px 14px;font-size:15px}.last b{font-weight:600}
 .dial button{color:inherit}.dial button b{display:block}.edt{display:inline-block;margin-top:10px;font-size:14px;font-weight:550;background:var(--soft);border-radius:99px;padding:5px 13px}.add[aria-pressed=true]{background:var(--ink);color:var(--inv)}.add[aria-pressed=true] span{color:inherit}
 .code{font:600 23px/1.5 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.02em;text-align:center;background:var(--soft);border-radius:18px;padding:20px 12px;-webkit-user-select:all;user-select:all;overflow-wrap:anywhere}
+.lvb{border-radius:50%;font-variant-numeric:tabular-nums}.lvb b{font-size:16px;font-weight:650}
+.trl{display:block;width:100%;text-align:left;background:var(--soft);border-radius:20px;padding:15px 18px 14px}.trl b{font-weight:600}.trl .bar{margin:12px 0 9px}.trl .bar,.trl .bar i{background-color:var(--hole)}.trl .bar i{background:var(--ink)}main .trl{margin-bottom:-14px}
+.bdg{display:grid;grid-template-columns:repeat(4,1fr);gap:18px 8px}.bdg button{display:grid;justify-items:center;align-content:start;gap:8px}.bdg small{font-size:13px;line-height:1.25;color:var(--mut);text-align:center;text-wrap:balance}.bdg .rg{color:var(--mut);font-size:17px;letter-spacing:-.03em}.bdg .rg b{font-weight:650}.bdg .rg svg.i{width:25px;height:25px}.bdg .on .rg,.bdg.on .rg{background:var(--ink);color:var(--inv)}.bdg .on small{color:var(--ink)}
+.bdg.one{display:block}.bdg.one .rg{font-size:38px}.bdg.one .rg svg.i{width:54px;height:54px;stroke-width:1.4}
+.wkd{display:grid;grid-template-columns:repeat(7,1fr);justify-items:center;margin-top:16px}.wkd span{width:34px;height:34px;border-radius:50%;background:var(--hole);display:grid;place-items:center;font-size:13px;color:var(--mut)}.wkd .on{background:var(--ink);color:var(--inv)}
+.tick{border:1.5px solid var(--mut)}.tick.on{background:var(--ink);border-color:var(--ink);color:var(--inv)}.tick svg.i{width:15px;height:15px;stroke-width:2.6}
+.shot{background:var(--soft);border-radius:24px;padding:20px;display:grid;justify-items:center}.shot img{width:min(58vw,240px);aspect-ratio:9/16;border-radius:16px;box-shadow:0 0 0 .5px var(--line),0 12px 34px #0003;background:var(--hole)}
 #toast{position:fixed;left:22px;right:22px;bottom:calc(96px + var(--bot));margin:auto;max-width:420px;background:light-dark(#1b1b1ef2,#2c2c31f2);color:#fff;border-radius:99px;padding:3px 6px 3px 20px;display:none;align-items:center;justify-content:space-between;min-height:50px;z-index:9;font-size:15px;box-shadow:0 10px 30px #0004}
 #toast.on{display:flex}#toast button{font-weight:650;padding:0 16px}
 </style>
