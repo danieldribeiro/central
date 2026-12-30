@@ -1,0 +1,31 @@
+# O plano gratuito do Supabase pausa projetos com pouco uso em 7 dias.
+# Este agendamento consulta o banco do backup duas vezes por dia para isso não acontecer.
+# Só lê: procura cópias de um código que não existe e recebe uma lista vazia.
+# Se falhar, o GitHub avisa por e-mail.
+name: Manter backup ativo
+on:
+  schedule:
+    - cron: '17 11,23 * * *' # 8h17 e 20h17 em Brasília
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/manter-ativo.yml']
+permissions: {}
+jobs:
+  consultar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      URL: https://xvzmjabvjodnzbnjismy.supabase.co/rest/v1/rpc/backup_listar
+      CHAVE: sb_publishable_fD2hOeX3Jg0yjhfsNuWeeg_OUpQqyWV # pública, a mesma do app.js
+    steps:
+      - name: Consultar o banco
+        run: |
+          id=$(printf '0%.0s' $(seq 64))
+          for i in 1 2 3; do
+            r=$(curl -sS --fail-with-body --max-time 30 --retry 5 --retry-delay 20 --retry-all-errors \
+              -A central-manter-ativo -H "apikey: $CHAVE" -H 'Content-Type: application/json' \
+              -d "{\"p_id\":\"$id\"}" "$URL")
+            echo "Consulta $i: $r"
+            [ "$r" = '[]' ] || { echo '::error::Resposta inesperada do Supabase'; exit 1; }
+            sleep 5
+          done
