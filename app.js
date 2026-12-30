@@ -20,7 +20,7 @@ const hm=m=>{m=Math.round(m);return m<60?m+' min':Math.floor(m/60)+'h'+(m%60?p2(
 const pl=(n,a,b)=>nf(n)+' '+(n===1?a:b);
 
 // ---------- dados ----------
-const blank=()=>({v:1,habits:[],log:{},sessions:[],books:[],pages:[],ent:[],set:{focus:25,short:5,long:15,goal:12,rh:'',theme:'auto',sound:''},t:null,round:0,backup:'',demo:false,tr:null,trd:[],tw:0,xb:0,ach:{},lv:0,av:0,g0:false,ob:false,me:{name:'',user:'',photo:''}});
+const blank=()=>({v:1,habits:[],log:{},sessions:[],books:[],pages:[],ent:[],set:{focus:25,short:5,long:15,every:4,goal:12,rh:'',theme:'auto',sound:''},t:null,round:0,rd:'',backup:'',demo:false,tr:null,trd:[],tw:0,xb:0,ach:{},lv:0,av:0,g0:false,ob:false,me:{name:'',user:'',photo:''}});
 const isDay=s=>/^\d{4}-\d\d-\d\d$/.test(s);
 const num=(v,d=0,a=0,b=1e6)=>{v=Number(v);return Number.isFinite(v)?Math.min(b,Math.max(a,v)):d};
 const sid=v=>String(v||'').replace(/[^\w-]/g,'').slice(0,40);
@@ -36,13 +36,13 @@ function clean(r){ // aceita só o formato esperado, inclusive em backups
   o.books=arr(r.books).map(b=>({id:sid(b.id)||uid(),title:String(b.title||'Sem título').slice(0,200),author:String(b.author||'').slice(0,120),pages:num(b.pages)|0,page:num(b.page)|0,status:['want','reading','done'].includes(b.status)?b.status:'want',rating:num(b.rating,0,0,5)|0,notes:String(b.notes||'').slice(0,20000),cover:cvr(b.cover),isbn:String(b.isbn||'').replace(/[^\dX]/gi,'').slice(0,13),publisher:String(b.publisher||'').slice(0,120),year:String(b.year||'').slice(0,4),synopsis:String(b.synopsis||'').slice(0,3000),started:isDay(b.started)?b.started:'',finished:isDay(b.finished)?b.finished:'',color:num(b.color,0,0,COL.length-1)|0}));
   o.pages=arr(r.pages).filter(p=>isDay(p.d)).map(p=>({id:sid(p.id)||uid(),b:sid(p.b),d:p.d,n:num(p.n,0,-1e5,1e5),at:num(p.at,0,0,1e14)}));
   const old=Date.now()-400*864e5;o.ent=arr(r.ent).filter(e=>isDay(e.d)&&o.log[sid(e.h)]&&num(e.at,0,0,1e14)>old).map(e=>({id:sid(e.id)||uid(),h:sid(e.h),d:e.d,n:num(e.n,0,-1e6,1e6),at:num(e.at,0,0,1e14),g:sid(e.g),adj:!!e.adj}));
-  const s=r.set||{};o.set={focus:num(s.focus,25,1,180),short:num(s.short,5,1,60),long:num(s.long,15,1,90),goal:num(s.goal,12,1,999)|0,rh:sid(s.rh),theme:['light','dark'].includes(s.theme)?s.theme:'auto',sound:SND.some(x=>x[0]===s.sound)?s.sound:''};
+  const s=r.set||{};o.set={focus:num(s.focus,25,1,180),short:num(s.short,5,1,60),long:num(s.long,15,1,90),every:num(s.every,4,0,12)|0,goal:num(s.goal,12,1,999)|0,rh:sid(s.rh),theme:['light','dark'].includes(s.theme)?s.theme:'auto',sound:SND.some(x=>x[0]===s.sound)?s.sound:''};
   if(r.t&&typeof r.t==='object')o.t={mode:r.t.mode==='free'?'free':'pomo',phase:r.t.phase==='break'?'break':'focus',dur:num(r.t.dur,0,0,180),acc:num(r.t.acc,0,0,1e12),run:r.t.run?num(r.t.run,0,0,1e14):null,link:/^[hb]:[\w-]+$/.test(r.t.link)?r.t.link:'',sid:sid(r.t.sid)};
   o.trd=arr(r.trd).filter(x=>TR[x.id]&&isDay(x.end)).map(x=>({id:x.id,end:x.end,st:isDay(x.st)?x.st:'',hid:sid(x.hid)}));o.tw=num(r.tw)|0;o.xb=num(r.xb)|0;o.lv=num(r.lv,0,0,LV.length-1)|0;o.av=num(r.av)|0;o.ob=!!r.ob||o.habits.length>0||o.books.length>0;o.g0=!!r.g0;
   if(r.ach&&typeof r.ach==='object')for(const[id]of ACH)if(num(r.ach[id],0,0,1e14)>0)o.ach[id]=num(r.ach[id],0,0,1e14);
   const me=r.me||{};o.me={name:String(me.name||'').slice(0,40),user:nick(me.user),photo:String(me.photo||'').startsWith('data:')?cvr(me.photo):''};
   const q=r.tr;if(q&&TR[q.id]&&isDay(q.ws)&&o.habits.some(h=>h.id===q.hid))o.tr={id:q.id,hid:sid(q.hid),ws:q.ws,st:isDay(q.st)?q.st:q.ws,wk:num(q.wk,0,0,TR[q.id].w.length-1)|0,rep:num(q.rep)|0,goal:num(q.goal,2000,1000,4000)};
-  o.round=num(r.round)|0;o.backup=isDay(r.backup)?r.backup:'';o.demo=!!r.demo;return o}
+  o.round=num(r.round)|0;o.rd=isDay(r.rd)?r.rd:'';o.backup=isDay(r.backup)?r.backup:'';o.demo=!!r.demo;return o}
 let S=blank(),broken=false,ckT=0;
 function save(live){if(!S.ob&&S.books.length)S.ob=true;if(live!==1)cloudSoon();clearTimeout(ckT);ckT=setTimeout(check,60);try{localStorage.setItem(KEY,JSON.stringify(S));broken=false}catch(e){if(!broken)toast('Não consegui salvar neste aparelho. Faça um backup agora.');broken=true}}
 try{navigator.storage?.persist?.()}catch(e){}
@@ -184,16 +184,16 @@ const el=t=>t.acc+(t.run?Math.max(0,Date.now()-t.run):0);
 const clock=ms=>{const s=Math.floor(ms/1e3);return s>=3600?Math.floor(s/3600)+':'+p2(Math.floor(s/60)%60)+':'+p2(s%60):p2(Math.floor(s/60))+':'+p2(s%60)};
 const face=t=>t.dur?clock(Math.ceil((t.dur*6e4-el(t))/1e3)*1e3):clock(el(t));
 const linkName=l=>l?((l[0]==='h'?H(l.slice(2))?.name:B(l.slice(2))?.title)||'Item removido'):'Sem vínculo';
-V.foco=()=>{const t=T0(),e=el(t),T=today(),on=!!t.run,beg=on||e>0,br=t.phase==='break';
+V.foco=()=>{roll();const t=T0(),e=el(t),T=today(),on=!!t.run,beg=on||e>0,br=t.phase==='break';
   const days=[...Array(7)].map((_,i)=>{const k=add(T,i-6);return[k,S.sessions.filter(s=>s.d===k).reduce((a,s)=>a+s.min,0)]}),mx=Math.max(1,...days.map(d=>d[1])),ss=S.sessions.filter(s=>s.d===T).reverse(),wt=days.reduce((a,d)=>a+d[1],0);
   const by={};for(const s of S.sessions)if(s.d>=add(T,-29))by[s.link]=(by[s.link]||0)+s.min;const top=Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,6);
   return head('Foco','',on||beg?'':`<button class="round" data-a="settings" aria-label="Ajustar tempos">${I('M4 8h9M18.5 8H20M4 16h1.5M11 16h9M15.75 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM8.25 13.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z')}</button>`)+`<div class="seg"><button data-a="mode" data-v="pomo" aria-pressed="${t.mode==='pomo'}">Pomodoro</button><button data-a="mode" data-v="free" aria-pressed="${t.mode==='free'}">Cronômetro</button></div>
-  <div class="dial"><svg viewBox="0 0 200 200" fill="none" stroke-width="2.5"><circle cx="100" cy="100" r="92" stroke="var(--hole)"/><circle id="arc" cx="100" cy="100" r="92" stroke="${br?'var(--mut)':'var(--ink)'}" stroke-linecap="round" transform="rotate(-90 100 100)" stroke-dasharray="${R}" stroke-dashoffset="${off(t)}"/></svg><div>${t.mode==='free'?'':'<button data-a="times" aria-label="Editar tempos">'}<b id="clk"${e>=36e5||t.dur>=100?' style="font-size:52px"':''}>${face(t)}</b><span class="mut" style="margin-top:12px;display:block">${br?'Pausa':t.mode==='free'?'Tempo livre':`${S.round%4+1} de 4`}</span>${t.mode==='free'?'':'<span class="edt">Editar tempo</span></button>'}</div></div>
-  <div class="row" style="justify-content:center"><button class="btn" style="min-width:160px" data-a="play">${on?'Pausar':beg?'Continuar':br?'Iniciar pausa':'Iniciar'}</button>${beg||br?`<button class="btn2" style="min-height:52px" data-a="stop">${br?'Pular':'Encerrar'}</button>`:''}</div>
+  <div class="dial"><svg viewBox="0 0 200 200" fill="none" stroke-width="2.5"><circle cx="100" cy="100" r="92" stroke="var(--hole)"/><circle id="arc" cx="100" cy="100" r="92" stroke="${br?'var(--mut)':'var(--ink)'}" stroke-linecap="round" transform="rotate(-90 100 100)" stroke-dasharray="${R}" stroke-dashoffset="${off(t)}"/></svg><div>${t.mode==='free'?'':'<button data-a="times" aria-label="Editar tempos">'}<b id="clk"${e>=36e5||t.dur>=100?' style="font-size:52px"':''}>${face(t)}</b><span class="mut" style="margin-top:12px;display:block">${br?isLong()?'Pausa longa':'Pausa':t.mode==='free'?'Tempo livre':S.round?`Pomodoro ${S.round+1} de hoje`:'Primeiro de hoje'}</span>${t.mode==='free'?'':'<span class="edt">Editar tempo</span></button>'}</div></div>
+  <div class="row" style="justify-content:center">${beg||br||S.round&&t.mode==='pomo'?`<button class="round" style="width:52px;height:52px" data-a="rst" aria-label="${beg&&!br?'Zerar o timer':'Zerar a contagem de hoje'}">${I(BACKP)}</button>`:''}<button class="btn" style="min-width:150px" data-a="play">${on?'Pausar':beg?'Continuar':br?'Iniciar pausa':'Iniciar'}</button>${beg||br?`<button class="btn2" style="min-height:52px" data-a="stop">${br?'Pular pausa':'Concluir'}</button>`:''}</div>${beg&&!br?'<p class="mut" style="text-align:center;margin-top:12px">Concluir salva o tempo feito, mesmo antes do fim.</p>':''}
   <p class="mut" style="margin:32px 0 8px">Som ambiente</p><div class="sndr" id="snd">${SND.map(x=>`<button data-a="snd" data-v="${x[0]}" aria-pressed="${S.set.sound===x[0]}">${x[1]}</button>`).join('')}</div>
   <label style="margin:22px 0 44px">Contar para<select id="flink"><option value="">Sem vínculo</option><optgroup label="Hábitos">${live().map(h=>`<option value="h:${h.id}"${t.link==='h:'+h.id?' selected':''}>${esc(h.name)}</option>`).join('')}</optgroup><optgroup label="Livros">${S.books.filter(b=>b.status==='reading').map(b=>`<option value="b:${b.id}"${t.link==='b:'+b.id?' selected':''}>${esc(b.title)}</option>`).join('')}</optgroup></select></label>
   <div class="stackv gap"><div><div class="row"><h2 class="grow">Últimos 7 dias</h2><span class="mut">${hm(wt)}</span></div><div class="bars" style="margin-top:10px">${days.map(d=>`<div>${d[1]?Math.round(d[1]):''}<i style="height:${d[1]/mx*62}%${d[1]?'':';background:var(--hole)'}"></i>${DL[dow(d[0])]}</div>`).join('')}</div></div>
-  ${ss.length?`<div class="list"><h2>Sessões de hoje</h2>${ss.map(s=>`<div class="hab" style="padding:8px 0"><span class="grow">${esc(linkName(s.link))}</span><span class="mut">${hm(s.min)}</span>${isLive(s.id)?'<span class="mut" style="font-size:13px;min-height:44px;display:grid;place-items:center">em andamento</span>':`<button data-a="delses" data-v="${s.id}" class="mut" aria-label="Excluir sessão" style="width:44px;display:grid;place-items:center">${I(X)}</button>`}</div>`).join('')}</div>`:''}
+  ${ss.length?`<div class="list"><h2>Sessões de hoje</h2>${ss.map(s=>`<div class="hab" style="padding:8px 0">${isLive(s.id)?`<span class="grow">${esc(linkName(s.link))}</span>`:`<button class="grow" style="text-align:left" data-a="edses" data-v="${s.id}" aria-label="Ajustar sessão de ${esc(linkName(s.link))}">${esc(linkName(s.link))}</button>`}<span class="mut">${hm(s.min)}</span>${isLive(s.id)?'<span class="mut" style="font-size:13px;min-height:44px;display:grid;place-items:center">em andamento</span>':`<button data-a="delses" data-v="${s.id}" class="mut" aria-label="Excluir sessão" style="width:44px;display:grid;place-items:center">${I(X)}</button>`}</div>`).join('')}</div>`:''}
   ${top.length?`<div class="stackv"><h2>Onde foi seu foco em 30 dias</h2>${top.map(x=>`<div><div class="row"><span class="grow">${esc(linkName(x[0]))}</span><span class="mut">${hm(x[1])}</span></div><div class="bar"><i style="width:${x[1]/top[0][1]*100}%"></i></div></div>`).join('')}</div>`:''}</div>`};
 const off=t=>t.dur?R*(1-Math.max(0,1-el(t)/(t.dur*6e4))):R*(1-(el(t)/36e5%1));
 let AC,wake;
@@ -224,7 +224,10 @@ function logFocus(min,link,d,at=Date.now(),lid=''){
   min=Math.round(min*10)/10;if(min<=0)return;let hid='',h=link[0]==='h'?H(link.slice(2)):link[0]==='b'?H(S.set.rh):null;
   const id=lid||uid();if(h&&h.type==='time'){put(h,d,min,id,at);hid=h.id}else if(!lid&&h&&h.type==='check'&&!done(h,d))put(h,d,1,id,at);
   S.sessions.push({id,d,min,link,hid,at})}
-function next(t){if(t.phase==='focus'){S.round++;t.phase='break';t.dur=S.round%4?S.set.short:S.set.long}else{t.phase='focus';t.dur=S.set.focus}t.acc=0;t.run=null}
+// a contagem é do dia: recomeça sozinha e não obriga a fechar nenhum ciclo
+const isLong=()=>S.set.every>0&&S.round>0&&S.round%S.set.every===0;
+function roll(){if(S.rd===today())return;S.rd=today();S.round=0;const t=S.t;if(t&&t.phase==='break'&&!t.run)reset()}
+function next(t){if(t.phase==='focus'){roll();S.round++;t.phase='break';t.dur=isLong()?S.set.long:S.set.short}else{t.phase='focus';t.dur=S.set.focus}t.acc=0;t.run=null}
 function tick(){
   const t=S.t;if(!t?.run)return;
   if(!(t.dur&&el(t)>=t.dur*6e4)&&flow()&&!D.open&&(tab==='foco'||tab==='hoje')&&document.activeElement?.tagName!=='SELECT'){const x=$('#snd')?.scrollLeft;render();if(x!=null)$('#snd').scrollLeft=x}
@@ -294,8 +297,8 @@ function dayForm(id,k){const h=H(id),v=val(h,k),u=esc(unit(h));const b=back;
 const leave=()=>{const b=back;back=null;if(b)b();else D.close()};
 function sum(id,k,n){if(!(n>0))return;const s=mark(),h=H(id),was=done(h,k);put(h,k,n);save();leave();toast(!was&&done(h,k)?`Meta de ${h.name} cumprida`:`+${nf(n)} ${unit(h)}, total ${nf(val(h,k))}`,s)}
 function timesForm(){const s=S.set,n=(i,l,v,m)=>`<label>${l}<input id="${i}" type="number" inputmode="numeric" min="1" max="${m}" value="${v}" required></label>`;
-  sheet('Tempos do pomodoro',`<form id="tf" class="stackv" style="gap:22px"><div><p class="mut" style="margin-bottom:8px">Foco, em minutos</p><div class="three">${[15,25,30,45,50,60].map(m=>`<button type="button" class="add" data-a="tpick" data-v="${m}" aria-pressed="${s.focus===m}">${m}<span>min</span></button>`).join('')}</div></div><div class="three">${n('tfocus','Foco',s.focus,180)}${n('tshort','Pausa',s.short,60)}${n('tlong','Pausa longa',s.long,90)}</div><p class="mut" style="text-wrap:wrap">A pausa longa vem depois de 4 ciclos.</p><button class="btn">Salvar</button></form>`)}
-const phaseDur=t=>t.phase==='focus'?S.set.focus:S.round%4?S.set.short:S.set.long;
+  sheet('Tempos do pomodoro',`<form id="tf" class="stackv" style="gap:22px"><div><p class="mut" style="margin-bottom:8px">Foco, em minutos</p><div class="three">${[15,25,30,45,50,60].map(m=>`<button type="button" class="add" data-a="tpick" data-v="${m}" aria-pressed="${s.focus===m}">${m}<span>min</span></button>`).join('')}</div></div><div class="three">${n('tfocus','Foco',s.focus,180)}${n('tshort','Pausa',s.short,60)}${n('tlong','Pausa longa',s.long,90)}</div><label>Pausa longa<select id="tevery">${[0,2,3,4,5,6].map(k=>`<option value="${k}"${k===s.every?' selected':''}>${k?`A cada ${k} pomodoros`:'Nunca'}</option>`).join('')}</select></label><button class="btn">Salvar</button></form>`)}
+const phaseDur=t=>t.phase==='focus'?S.set.focus:isLong()?S.set.long:S.set.short;
 // muda também o ciclo em andamento, se ainda couber o tempo já feito
 function setTimes(f,s,l){Object.assign(S.set,{focus:f,short:s,long:l});const t=S.t;if(t?.mode!=='pomo')return true;const d=phaseDur(t);if(el(t)>=d*6e4&&t.dur!==d)return false;t.dur=d;return true}
 function bookSheet(id){const b=B(id);if(!b)return D.close();const T=today(),rec=Math.max(0,S.pages.filter(p=>p.b===id&&p.d>add(T,-14)).reduce((a,p)=>a+p.n,0)),pace=rec/14,fm=S.sessions.filter(s=>s.link==='b:'+id).reduce((a,s)=>a+s.min,0),left=b.pages-b.page;
@@ -670,7 +673,7 @@ const again=()=>{save();if(cur)cur();else if(!D.open)render()};
 const A={
  tab(v){if(v==='foco')preload();tab=v;day=today();render();scrollTo(0,0)},day(v){day=v;render()},shelf(v){shelf=v;render()},close(){D.close()},settings,
  reload(){location.reload()},
- undo(){if(undo){S=clean(JSON.parse(undo));save();$('#toast').className='';undo=null;if(cur)cur();else render()}},
+ undo(){if(undo){S=clean(JSON.parse(undo));save();$('#toast').className='';undo=null;if(cur)cur();else{if($('#gf'))D.close();render()}}},
  toggle(v,e){const h=H(v),k=e.dataset.k,was=done(h,k);if(was){setv(h,k,0);S.ent=S.ent.filter(e=>e.h!==h.id||e.d!==k)}else put(h,k,1);if(cur){const y=D.scrollTop;again();D.scrollTop=y}else again()},
  editday(v,e){back=cur;dayForm(v,e.dataset.k)},plus(v,e){sum(e.dataset.id,e.dataset.k,+v)},
  habit(v){calM=today().slice(0,7);habitSheet(v)},cal(v,e){const[y,m]=calM.split('-').map(Number),n=ymd(new Date(y,m-1+Number(v),1,12)).slice(0,7);if(n<=today().slice(0,7)){calM=n;const s=D.scrollTop;habitSheet(e.dataset.id);D.scrollTop=s}},
@@ -690,8 +693,14 @@ const A={
  snd(v){S.set.sound=v;save();const x=$('#snd').scrollLeft;if(S.t?.run&&S.t.phase==='focus')sound();else{clearTimeout(sample);if(v){ambient(v);sample=setTimeout(()=>{if(!S.t?.run)au.pause()},8e3)}else au.pause()}render();$('#snd').scrollLeft=x},
  theme(v){S.set.theme=v;save();theme();const y=D.scrollTop;settings();D.scrollTop=y},
  play(){const t=T0();beepReady();if(t.run){t.acc=el(t);t.run=null;flow()}else t.run=Date.now();again();awake();sound()},
- stop(){const t=T0();if(t.phase==='break'){next(t);again();awake();return}t.acc=el(t);t.run=null;flow();save();awake();sound();const m=Math.round(t.acc/6e4);sheet('Encerrar sessão',`<form id="ef" class="stackv"><label>Minutos para registrar em ${esc(linkName(t.link))}<input id="em" type="number" inputmode="numeric" min="0" max="1440" value="${m}"></label><button class="btn">Registrar</button><button type="button" class="btn2" data-a="drop">Descartar</button></form>`)},
- drop(){const s=mark();unlive();reset();save();D.close();toast('Sessão descartada.',s)},
+ stop(){const t=T0();if(t.phase==='break'){next(t);again();awake();sound();return}
+  t.acc=el(t);t.run=null;flow();awake();sound();const m=Math.min(t.dur||1440,Math.floor(t.acc/6e4));
+  if(m<1){reset();save();render();toast('Menos de 1 minuto não entra na conta.');return}
+  if(m>180&&!t.dur){save();sheet('Quanto foi foco?',`<form id="ef" class="stackv"><p class="mut" style="text-wrap:wrap">O cronômetro ficou ligado por ${hm(m)}. Ajuste, se você esqueceu dele ligado.</p><label>Minutos para salvar em ${esc(linkName(t.link))}<input id="em" type="number" inputmode="numeric" min="0" max="1440" value="${m}"></label><button class="btn">Salvar</button></form>`);return}
+  finish(m)},
+ rst(){const t=T0(),e=el(t);if(t.phase==='focus'&&e>0){t.acc=e;t.run=null;flow();const s=mark(),m=Math.floor(e/6e4);unlive();reset();save();awake();sound();render();toast(m?`Timer zerado. ${hm(m)} não ${m===1?'contado':'contados'}.`:'Timer zerado.',m?s:null);return}
+  const s=mark();S.round=0;reset();save();awake();sound();render();toast('Contagem de hoje zerada. Seus minutos continuam salvos.',s)},
+ edses(v){const x=S.sessions.find(q=>q.id===v);if(x)sheet('Ajustar sessão',`<form id="es" data-id="${v}" class="stackv"><label>Minutos em ${esc(linkName(x.link))}<input id="esm" type="number" inputmode="numeric" min="1" max="1440" value="${Math.round(x.min)}" required></label><button class="btn">Salvar</button></form>`)},
  delses(v){const s=mark();unput(v);again();toast('Sessão excluída.',s)},
  book:bookSheet,page:pageForm,pgadd(v,e){const b=B(e.dataset.id);readTo(b,b.page+Number(v))},newbook:bookNew,pick(v){show(found[v])},addas(v){addBook({...pick,status:v})},scan:camera,
  async fillbook(){const b=B($('#bf').dataset.id),i=isbn13($('#bi').value);if(host){toast(OFF);return}if(!i){toast('Digite um ISBN válido.');return}grabBook(b);b.isbn=i;save();toast('Buscando...');try{const n=await lookup(i);if(!n){toast('Não encontrei esse ISBN.');return}for(const k of['author','pages','publisher','year','synopsis','cover'])if(!b[k])b[k]=n[k];save();if($('#bf')?.dataset.id===b.id)bookSheet(b.id);toast('Dados atualizados.')}catch(e){toast('Sem resposta. Tente de novo.')}},
@@ -710,6 +719,8 @@ const A={
  export:exportFile,async copy(){try{await navigator.clipboard.writeText(mark());S.backup=today();save();toast('Dados copiados. Cole numa nota para guardar.');settings()}catch(e){const p=$('#pt');p.value=mark();p.select();toast('Selecione e copie o texto abaixo.')}},
  demo,wipe(){const s=mark(),d=S.demo;S={...blank(),ob:!d,set:{...blank().set,theme:S.set.theme}};if(d)ON={s:canInst()?'instalar':'habitos',h:new Set(),t:''};save();awake();sound();D.close();render();scrollTo(0,0);toast(d?'Exemplo removido.':'Tudo apagado.',s)}
 };
+function finish(m){const t=S.t,s=mark(),n=t.link?' em '+linkName(t.link):'',bk=t.link[0]==='b'?B(t.link.slice(2)):null;unlive();logFocus(m,t.link,today());reset();save();
+  if(bk?.status==='reading')pageForm(bk.id);else if(D.open)D.close();else render();toast(`${hm(m)} salvos${n}.`,s)}
 const reset=()=>{const t=S.t;S.t={mode:t.mode,phase:'focus',dur:t.mode==='free'?0:S.set.focus,acc:0,run:null,link:t.link}};
 const keep=()=>{const y=D.scrollTop;habitForm(F);D.scrollTop=y};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset.v,b)});
@@ -717,10 +728,11 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,i=f.i
  if(i==='hf'){grab();if(!F.name)return;const o=S.habits.findIndex(h=>h.id===F.id);if(o<0)S.habits.push(F);else{const p=S.habits[o];if(p.type!==F.type||p.unit!==F.unit)F.hist=[];else if(p.target!==F.target){const t=F.target;F.target=p.target;setGoal(F,t,today())}S.habits[o]=F}save();D.close()}
  if(i==='af')sum(f.dataset.id,f.dataset.k,num($('#av').value));
  if(i==='df'){const h=H(f.dataset.id),k=f.dataset.k;put(h,k,Math.round((num($('#dv').value)-val(h,k))*10)/10,'',Date.now(),true);save();leave()}
- if(i==='ef'){const t=S.t,m=num($('#em').value,0,0,1440),full=t.mode==='pomo';unlive();logFocus(m,t.link,today());const bk=m&&t.link[0]==='b'?B(t.link.slice(2)):null;reset();save();if(bk?.status==='reading')pageForm(bk.id);else D.close();if(m)toast(hm(m)+' registrados.')}
+ if(i==='ef'){const m=num($('#em').value,0,0,1440)|0;if(m)finish(m);else{unlive();reset();save();D.close()}}
+ if(i==='es'){const x=S.sessions.find(q=>q.id===f.dataset.id),s=mark(),m=num($('#esm').value,0,1,1440)|0;if(x&&m!==x.min){unput(x.id);logFocus(m,x.link,x.d,x.at||Date.now());save()}D.close();toast('Sessão ajustada.',s)}
  if(i==='mef'){meGrab();S.me={...MD};save();profile();toast('Perfil salvo.')}
  if(i==='tg')trStart(f.dataset.id,$('#tgh').value,Math.round(num($('#tgg')?.value,2000,1000,4000)));
- if(i==='tf'){const now1=setTimes(num($('#tfocus').value,25,1,180),num($('#tshort').value,5,1,60),num($('#tlong').value,15,1,90));save();D.close();if(!now1)toast('Você já passou desse tempo. Vale a partir do próximo ciclo.')}
+ if(i==='tf'){S.set.every=num($('#tevery').value,4,0,12)|0;const now1=setTimes(num($('#tfocus').value,25,1,180),num($('#tshort').value,5,1,60),num($('#tlong').value,15,1,90));save();D.close();if(!now1)toast('Você já passou desse tempo. Vale a partir do próximo ciclo.')}
  if(i==='gf'){const b=B(f.dataset.id),v=$('#gp').value,n=num($('#gt')?.value)|0;readTo(b,v===''?b.page:num(v)|0,n)}
  if(i==='bf'){const b=B(f.dataset.id);grabBook(b);if(b.status==='reading'&&b.pages&&b.page>=b.pages){setStatus(b,'done');shelf='done';save();bookSheet(b.id);toast('Livro terminado. Dê sua nota.');return}save();D.close()}
  if(i==='sf'&&$('#sq').value.trim()){$('#sq').blur();search($('#sq').value.trim())}
